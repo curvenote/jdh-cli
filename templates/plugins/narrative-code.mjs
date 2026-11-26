@@ -4,30 +4,16 @@
  * Wraps eligible block-level `code` nodes with `#narrative-code-block[...]` so
  * jdh-typst-template can render gray full-bleed code (see `jdh.typ`).
  *
- * Eligible code:
- * - Untagged fenced blocks anywhere in the document (except exclusions below)
- * - Blocks tagged `narrative` (same styling; tag is optional explicit intent)
+ * Executable code is grey in **every** layer, hermeneutics included — JDH's rule from the
+ * 20 Nov call (JDH-099), and what their mockups show: the grey block sits inside the
+ * hermeneutics region rather than taking the teal.
  *
  * Excluded:
- * - Code inside `block[kind=hermeneutics]` (hermeneutics plugin + template)
+ * - Markdown code (`jdh-markdown-code`), which takes the background of its layer (JDH-100)
  * - Figure boilerplate (`code:fig:*` labels) — removed by hide-figure-code.mjs
  *
  * Refs: https://mystmd.org/guide/javascript-plugins
  */
-
-/** @param {import('myst-common').SelectAll} selectAll */
-function hermeneuticsCodeNodes(selectAll, tree) {
-  try {
-    return new Set(selectAll('block[kind=hermeneutics] code', tree));
-  } catch {
-    const blocks = selectAll('block', tree).filter((n) => n.kind === 'hermeneutics');
-    const codes = [];
-    for (const block of blocks) {
-      codes.push(...selectAll('code', block));
-    }
-    return new Set(codes);
-  }
-}
 
 function isFigureCodeLabel(value) {
   return typeof value === 'string' && value.startsWith('code:fig:');
@@ -43,9 +29,7 @@ function isMarkdownCode(node) {
 }
 
 /** Walk the tree and wrap eligible block `code` nodes for Typst. */
-function wrapNarrativeCode(tree, utils) {
-  const skip = hermeneuticsCodeNodes(utils.selectAll, tree);
-
+function wrapNarrativeCode(tree) {
   /** @param {unknown[]} children */
   function walk(children) {
     for (let i = 0; i < children.length; i++) {
@@ -53,7 +37,6 @@ function wrapNarrativeCode(tree, utils) {
       if (!node || typeof node !== 'object') continue;
 
       if (node.type === 'code') {
-        if (skip.has(node)) continue;
         if (node.data?.narrativeCodeWrapped) continue;
         if (isMarkdownCode(node)) continue;
         if (isFigureCodeLabel(node.identifier) || isFigureCodeLabel(node.label)) continue;
@@ -81,8 +64,8 @@ function wrapNarrativeCode(tree, utils) {
 const wrapNarrativeCodeForTypst = {
   name: 'wrap-narrative-code-for-typst',
   stage: 'document',
-  plugin: (_, utils) => (tree) => {
-    wrapNarrativeCode(tree, utils);
+  plugin: () => (tree) => {
+    wrapNarrativeCode(tree);
   },
 };
 

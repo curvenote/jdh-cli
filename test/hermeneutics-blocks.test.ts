@@ -49,25 +49,28 @@ describe('hermeneutics blocks', () => {
     ]);
   });
 
-  test('a cell holding code keeps a block of its own (JDH-074)', () => {
+  test('a cell that is only executable code gets no teal wrapper (JDH-099)', () => {
+    // Executable code is grey in every layer, and narrative-code.mjs supplies that grey.
+    // A teal wrapper here would frame the grey block, which is not what JDH's mockup shows.
     const tree = run({ type: 'root', children: [withCode(), cellMarker(), withCode()] });
     const blocks = tree.children.filter((n: Node) => n.kind === 'hermeneutics');
     expect(blocks.map(wrappers)).toEqual([
-      { opens: true, closes: true },
-      { opens: true, closes: true },
+      { opens: false, closes: false },
+      { opens: false, closes: false },
     ]);
   });
 
-  test('a code cell does not join the prose cell before it (JDH-074)', () => {
+  test('a code cell still ends the prose run before it (JDH-074)', () => {
+    // The prose block closes; the code cell itself emits nothing and is drawn grey.
     const tree = run({ type: 'root', children: [prose(), cellMarker(), withCode()] });
     const blocks = tree.children.filter((n: Node) => n.kind === 'hermeneutics');
     expect(blocks.map(wrappers)).toEqual([
       { opens: true, closes: true },
-      { opens: true, closes: true },
+      { opens: false, closes: false },
     ]);
   });
 
-  test('code nested deeper in a cell still breaks the run (JDH-074)', () => {
+  test('code nested inside a container keeps its wrapper — it may not be only code (JDH-074)', () => {
     const nested = {
       type: 'block',
       kind: 'hermeneutics',
@@ -91,7 +94,7 @@ describe('hermeneutics blocks', () => {
     const blocks = tree.children.filter((n: Node) => n.kind === 'hermeneutics');
     expect(blocks.map(wrappers)).toEqual([
       { opens: true, closes: true },
-      { opens: true, closes: true },
+      { opens: false, closes: false },
       { opens: true, closes: true },
     ]);
   });

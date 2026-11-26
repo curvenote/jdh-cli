@@ -88,7 +88,8 @@ describe('markdown code is not given the narrative grey slab (JDH-100)', () => {
     expect(wrappers(near)).toEqual(['#narrative-code-block[\n', '\n]']);
   });
 
-  test('inside hermeneutics nothing is wrapped either way — the band shows through', () => {
+  test('inside hermeneutics, markdown code takes the band and executable code takes grey', () => {
+    // JDH-099: executable code is grey in every layer. JDH-100: markdown code is not.
     const tree = root({
       type: 'block',
       kind: 'hermeneutics',
@@ -96,7 +97,9 @@ describe('markdown code is not given the narrative grey slab (JDH-100)', () => {
     });
     run(tree);
     const inner = tree.children?.[0].children ?? [];
-    expect(inner.filter((c) => c.type === 'raw')).toHaveLength(0);
-    expect(inner).toHaveLength(2);
+    const raws = inner.filter((c) => c.type === 'raw').map((c) => c.typst);
+    expect(raws).toEqual(['#narrative-code-block[\n', '\n]']);
+    // The marked block is still there, untouched, ahead of the wrapped one.
+    expect(inner[0].class).toBe(MARKDOWN_CODE_CLASS);
   });
 });
