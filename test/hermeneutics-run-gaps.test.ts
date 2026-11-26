@@ -81,9 +81,11 @@ describe('a hermeneutics run reaches over media (JDH-092)', () => {
     expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
   });
 
-  test('a cell holding code keeps its own block (JDH-074)', () => {
+  test('a code cell ends the run and emits no wrapper of its own (JDH-099)', () => {
+    // Executable code is grey in every layer, so it takes no teal wrapper — but it still
+    // ends the run, leaving one block before it and one after.
     const tree = run(herm(prose()), image(), herm(code()), image(), herm(prose()));
-    expect(brackets(tree)).toEqual(['[', ']', '[', ']', '[', ']']);
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
   });
 
   test('whitespace and raw directives never end a run', () => {
@@ -117,5 +119,41 @@ describe('a hermeneutics run reaches over media (JDH-092)', () => {
   test('a trailing figure does not leave the run open', () => {
     const tree = run(herm(prose()), image());
     expect(brackets(tree)).toEqual(['[', ']']);
+  });
+});
+
+/**
+ * JDH-100 meets JDH-061. A markdown-cell fence inside hermeneutics used to end the run,
+ * because the run skipped any cell holding a `code` node (JDH-074, so the HERMENEUTICS
+ * CODE markers had clean edges). JDH-099 turned those markers off, and markdown code never
+ * drew them, so the band must run straight through it as it does on the website.
+ */
+describe('markdown code does not break the band (JDH-100)', () => {
+  const mdCode = (): Node => ({ type: 'code', class: 'jdh-markdown-code', value: 'id: 2' });
+
+  test('a markdown-code cell stays inside the run', () => {
+    const tree = run(herm(prose()), herm(mdCode()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']']);
+  });
+
+  test('two markdown-code cells in a row stay inside', () => {
+    const tree = run(herm(prose()), herm(mdCode()), herm(mdCode()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']']);
+  });
+
+  test('an executed code cell ends the run and takes no wrapper', () => {
+    const tree = run(herm(prose()), herm(code()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a cell mixing prose and markdown code still joins', () => {
+    const tree = run(herm(prose()), herm(prose(), mdCode()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']']);
+  });
+
+  test('a cell mixing markdown code and executed code does not join', () => {
+    // Mixed content still carries prose-like markdown code, so it keeps its teal wrapper.
+    const tree = run(herm(prose()), herm(mdCode(), code()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']', '[', ']']);
   });
 });

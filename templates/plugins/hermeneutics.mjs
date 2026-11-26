@@ -55,10 +55,21 @@ const hermeneuticsDirective = {
  * Inserts `raw` nodes whose `typst` field `myst-to-typst` writes verbatim
  * (see mystmd `packages/myst-to-typst/src/index.ts`, `raw` handler).
  */
-/** True if `node` holds a fenced code block anywhere inside it. */
+/** A fence an author typed into a markdown cell, marked by the pipeline (JDH-100). */
+function isMarkdownCode(node) {
+  return typeof node?.class === 'string' && node.class.split(/\s+/).includes('jdh-markdown-code');
+}
+
+/**
+ * True if `node` holds an *executed* code block anywhere inside it.
+ *
+ * Markdown code does not count. It carries no margin markers of its own and takes the
+ * background of its layer, so a cell holding one must not break the band — on the website
+ * the region runs straight through it (JDH-100).
+ */
 function hasCode(node) {
   if (!node || typeof node !== 'object') return false;
-  if (node.type === 'code') return true;
+  if (node.type === 'code') return !isMarkdownCode(node);
   return Array.isArray(node.children) && node.children.some(hasCode);
 }
 
@@ -82,6 +93,20 @@ const BRIDGEABLE = new Set(['image', 'figure', 'container', 'table']);
 
 function bridgeable(node) {
   return BRIDGEABLE.has(node?.type);
+}
+
+/**
+ * A hermeneutics cell whose whole content is executable code.
+ *
+ * Executable code is grey in every layer (JDH-099), and narrative-code.mjs gives it that
+ * grey block. Wrapping it in `#hermeneutics-block[…]` as well would frame the grey in
+ * teal, which is not what JDH's mockup shows — there the grey block sits on its own, with
+ * the teal region resuming after it. So these emit no hermeneutics wrapper at all.
+ */
+function codeOnly(node) {
+  if (node?.type !== 'block' || node.kind !== 'hermeneutics') return false;
+  const content = (node.children ?? []).filter((n) => !ignorable(n));
+  return content.length > 0 && content.every((n) => n.type === 'code' && !isMarkdownCode(n));
 }
 
 /** Markup that carries no content of its own and never ends a run. */
@@ -148,6 +173,7 @@ const wrapHermeneuticsForTypst = {
     sequence.forEach((node, i) => {
       if (node.kind !== 'hermeneutics' || node.data?.hermeneuticsWrapped) return;
       node.data = { ...(node.data ?? {}), hermeneuticsWrapped: true };
+      if (codeOnly(node)) return;
       const before = spanTo(sequence, i, -1);
       const after = spanTo(sequence, i, 1);
       const joinedBefore = joinable(node) && joinable(before.block) && spanBridges(before.span);
