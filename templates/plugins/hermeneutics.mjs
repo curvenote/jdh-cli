@@ -87,12 +87,13 @@ function joinable(node) {
  *
  * The tag is not applied consistently in the sources: 6ig87tC5GKjQ has five figures
  * sitting untagged between tagged cells, which split one run into several and left the
- * figures outside the band. On the website the region is continuous and paints them too.
+ * figures outside the band. JDH want a figure to take the layer it sits in, so the run
+ * reaches over it and the band stays continuous.
  */
-const BRIDGEABLE = new Set(['image', 'figure', 'container', 'table']);
+const MEDIA = new Set(['image', 'figure', 'container', 'table']);
 
-function bridgeable(node) {
-  return BRIDGEABLE.has(node?.type);
+function media(node) {
+  return MEDIA.has(node?.type);
 }
 
 /**
@@ -131,21 +132,29 @@ function spanTo(sequence, i, step) {
 /**
  * Whether a run should reach across this span.
  *
- * Media bridges, and so does the loose text and line breaks that follow it — a figure's
- * caption arrives that way and belongs to the figure. Prose does not bridge: the same
- * article has a paragraph between two tagged cells, and which layer a piece of *writing*
- * belongs to is an editorial question, not something to infer from its neighbours.
- * Guessing wrong paints narrative text teal, which is far more visible than a figure
- * sitting outside the band.
+ * Judged a whole cell at a time, which is the unit the tags and the website both work in.
+ * A cell of media bridges — its caption rides inside the figure's own `container`, so it
+ * comes along. A cell holding a `heading` or a `paragraph` does not: which layer a piece
+ * of *writing* belongs to is an editorial question, not something to infer from its
+ * neighbours, and guessing wrong paints narrative text teal.
+ *
+ * Deciding per cell rather than per leaf is what makes that distinction possible at all.
+ * Flattening put a heading, a paragraph and a figure's caption in the sequence as the
+ * same bare `text`, so the rule could not be enforced however it was phrased.
  *
  * The span is always read in document order, so the block on each side of it agrees and
  * the Typst brackets stay balanced.
  */
+function bridges(node) {
+  if (ignorable(node)) return true;
+  if (node?.type !== 'block') return media(node);
+  const content = (node.children ?? []).filter((n) => !ignorable(n));
+  // A cell of region markers only is transparent; otherwise every part must be media.
+  return content.every(media);
+}
+
 function spanBridges(span) {
-  const content = span.filter((n) => !ignorable(n));
-  if (!content.length) return true;
-  if (!bridgeable(content[0])) return false;
-  return content.every((n) => bridgeable(n) || n.type === 'text' || n.type === 'break');
+  return span.every(bridges);
 }
 
 const wrapHermeneuticsForTypst = {
@@ -158,11 +167,15 @@ const wrapHermeneuticsForTypst = {
     // code keeps a block of its own (JDH-074).
     const sequence = [];
     const walk = (node) => {
-      if (node.type === 'block' && node.kind === 'hermeneutics') {
+      if (node.type === 'raw' && /^\s*#jdh-cell\(/.test(node.typst ?? node.value ?? '')) return;
+      // Every notebook cell is a `block`, so the sequence is the cells in document
+      // order. Recursing past them flattened a heading and a paragraph to bare `text`,
+      // which is also how a caption arrives — so the span could not tell writing from a
+      // figure, and the run bridged across a section heading (6ig87tC5GKjQ, cells 77-78).
+      if (node.type === 'block') {
         sequence.push(node);
         return;
       }
-      if (node.type === 'raw' && /^\s*#jdh-cell\(/.test(node.typst ?? node.value ?? '')) return;
       if (node.children) {
         node.children.forEach(walk);
         return;

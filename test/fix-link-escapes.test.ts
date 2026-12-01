@@ -47,11 +47,57 @@ describe('fix-link-escapes (JDH-094)', () => {
     );
   });
 
-  test('a URL without "&" is left for MyST', () => {
-    const node = link('https://ex.com/plain', [text('plain')]);
+  test('a URL with "_" becomes raw Typst too', () => {
+    // 6ig87tC5GKjQ: MyST wrote `…/004\_Tec\_Creator.docx` into the PDF link target.
+    const url =
+      'https://github.com/jdh-observer/6ig87tC5GKjQ/blob/main/script/transcripts/004_Tec_Creator.docx';
+    const tree = {
+      type: 'root',
+      children: [{ type: 'paragraph', children: [link(url, [text('conversation 4')])] }],
+    };
+    run(tree);
+    const node = tree.children[0].children[0] as { type: string; typst: string };
+    expect(node.type).toBe('raw');
+    expect(node.typst).toBe(`#link("${url}", "conversation 4")`);
+    expect(node.typst).not.toInclude('\\_');
+  });
+
+  test('every character MyST escapes in a URL takes the raw path', () => {
+    // myst-to-typst's `hrefOnlyReplacements`, as bundled in mystmd 1.13.0.
+    for (const char of ['&', '`', '$', '#', '_', '*', '{', '}', '[', ']', '^', '@', ';']) {
+      const node = link(`https://ex.com/a${char}b`, [text('x')]);
+      const tree = { type: 'root', children: [{ type: 'paragraph', children: [node] }] };
+      run(tree);
+      expect(tree.children[0].children[0].type).toBe('raw');
+    }
+  });
+
+  test('a URL MyST leaves alone is left for MyST', () => {
+    // None of these characters is in `hrefOnlyReplacements`, so MyST writes them verbatim.
+    for (const url of ['https://ex.com/plain', 'https://ex.com/a/b-c.d?q=1+2%3A3~4!5,6']) {
+      const node = link(url, [text('plain')]);
+      const tree = { type: 'root', children: [{ type: 'paragraph', children: [node] }] };
+      run(tree);
+      expect(tree.children[0].children[0]).toBe(node);
+    }
+  });
+
+  test('an unresolved internal reference is left for MyST to report', () => {
+    // 7XSDVCtnbXva has three of these. Rewriting `#anchor-citations` would drop the
+    // backslash but the PDF link stays dead, and MyST would stop warning about it.
+    const node = link('#anchor-citations', [text('Internet Archive citations')]);
     const tree = { type: 'root', children: [{ type: 'paragraph', children: [node] }] };
     run(tree);
     expect(tree.children[0].children[0]).toBe(node);
+  });
+
+  test('a fragment on a real URL is still rewritten', () => {
+    const node = link('https://ex.com/page#sec_1', [text('section 1')]);
+    const tree = { type: 'root', children: [{ type: 'paragraph', children: [node] }] };
+    run(tree);
+    expect(tree.children[0].children[0].typst).toBe(
+      '#link("https://ex.com/page#sec_1", "section 1")',
+    );
   });
 
   test('a link with rich content is left alone — a string body cannot hold it', () => {

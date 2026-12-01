@@ -1,14 +1,16 @@
 /**
- * MyST plugin: emit links whose URL contains "&" as raw Typst (JDH-094).
+ * MyST plugin: emit links whose URL MyST would escape as raw Typst (JDH-094).
  *
- * `myst-to-typst` escapes the ampersand as `\&` in both the destination string
- * and the link body. `&` is not a special character in Typst markup, so both are
- * wrong, and each breaks the link in its own way:
+ * `myst-to-typst` backslash-escapes a fixed set of characters in a URL — its
+ * `hrefOnlyReplacements` table — in both the destination string and the link
+ * body. None of them is special inside a Typst *string*, so both are wrong, and
+ * each breaks the link in its own way:
  *
  *   - in the destination string, Typst keeps the backslash, so the PDF link
- *     target becomes `…?q=internet\&d=ITU` and does not resolve;
+ *     target becomes `…?q=internet\&d=ITU` or `…/warc\_content\_pie.py` and
+ *     does not resolve;
  *   - in the body, the escape splits the link, and the leading fragments get a
- *     target truncated at the first `&`.
+ *     target truncated at the first escaped character.
  *
  * A URL that wraps across a line therefore produces three annotations, none of
  * which works (7XSDVCtnbXva Figure 1).
@@ -23,7 +25,7 @@
  * Only links whose body is plain text are rewritten; anything richer (emphasis,
  * a nested image) is left to MyST, since it cannot be expressed as a string.
  *
- * Remove this once mystmd stops escaping `&` for Typst — still present in 1.13.0.
+ * Remove this once mystmd stops escaping URLs for Typst — still present in 1.13.0.
  */
 
 /** Quote a Typst string literal: only `\` and `"` need escaping inside one. */
@@ -42,6 +44,24 @@ function unsmartenQuotes(value) {
 }
 
 const LOOKS_LIKE_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/**
+ * The characters `myst-to-typst` backslash-escapes in a URL — its
+ * `hrefOnlyReplacements` table, read out of the mystmd 1.13.0 bundle. Any one
+ * of them puts a literal backslash in the PDF link target; `_` is the common
+ * one in practice (GitHub paths), `&` the one that first showed up.
+ */
+const ESCAPED_IN_URL = /[&`$#_*{}[\]^@;]/;
+
+/**
+ * Does MyST write this URL into a `#link` destination at all? A url of
+ * `#anchor-foo` is an internal reference MyST could not resolve; it is dead in
+ * the PDF whether or not the backslash is there, and rewriting it would only
+ * silence MyST's "no target for internal reference" warning.
+ */
+function needsRawLink(url) {
+  return !url.startsWith('#') && ESCAPED_IN_URL.test(url);
+}
 
 /** The link's visible text, or null when it holds anything but plain text. */
 function plainText(node) {
@@ -62,7 +82,7 @@ function rewriteLinks(tree) {
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       if (!child || typeof child !== 'object') continue;
-      if (child.type === 'link' && typeof child.url === 'string' && child.url.includes('&')) {
+      if (child.type === 'link' && typeof child.url === 'string' && needsRawLink(child.url)) {
         const text = plainText(child);
         if (text !== null) {
           let display = text || child.url;

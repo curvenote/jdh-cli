@@ -14,9 +14,29 @@ type Node = {
 const herm = (...children: Node[]): Node => ({ type: 'block', kind: 'hermeneutics', children });
 const prose = (value = 'Some writing between two tagged cells.'): Node => ({ type: 'text', value });
 const image = (url = 'media/cartoon.png'): Node => ({ type: 'image', url });
-const caption = (value = 'Figure 3 A cartoon'): Node => ({ type: 'text', value });
 const ws = (): Node => ({ type: 'text', value: '\n' });
 const code = (): Node => ({ type: 'code', value: 'x = 1' });
+
+/**
+ * The shapes a real cell actually has. Every notebook cell is a `block`; a figure is a
+ * `container` holding the image and its own `caption`, and writing is a `heading` or a
+ * `paragraph`. Dumped from 6ig87tC5GKjQ's tree during the build.
+ */
+const cell = (...children: Node[]): Node => ({ type: 'block', children });
+const figure = (url = 'media/cartoon.png', cap = 'Figure 3 A cartoon'): Node => ({
+  type: 'container',
+  children: [
+    { type: 'image', url },
+    {
+      type: 'caption',
+      children: [{ type: 'paragraph', children: [{ type: 'text', value: cap }] }],
+    },
+  ],
+});
+const paraCell = (value = 'In her 20-minute monologue, Termime spoke about her past.'): Node =>
+  cell({ type: 'paragraph', children: [{ type: 'text', value }] });
+const headingCell = (value = 'Narrating Termime\u2019s Monologue'): Node =>
+  cell({ type: 'heading', depth: 2, children: [{ type: 'text', value }] });
 
 function run(...children: Node[]): Node {
   const tree: Node = { type: 'root', children };
@@ -46,21 +66,42 @@ describe('a hermeneutics run reaches over media (JDH-092)', () => {
     expect(brackets(run(herm(prose()), herm(prose())))).toEqual(['[', ']']);
   });
 
-  test('a figure between two cells no longer splits the run', () => {
-    const tree = run(herm(prose()), image(), caption(), herm(prose()));
+  test('a figure cell between two cells no longer splits the run', () => {
+    const tree = run(herm(prose()), cell(figure()), herm(prose()));
     // One block open, one close: the figure and its caption fall inside it.
     expect(brackets(tree)).toEqual(['[', ']']);
   });
 
-  test("a figure's caption may carry line breaks", () => {
+  test("a figure's caption rides inside the container, so it comes along", () => {
     const tree = run(
       herm(prose()),
-      image(),
-      caption(),
-      { type: 'break' },
-      caption('rations for the citizen science experiment'),
+      cell(figure('media/cartoon.png', 'A cartoon produced by citizen scientists')),
       herm(prose()),
     );
+    expect(brackets(tree)).toEqual(['[', ']']);
+  });
+
+  test('a heading after a figure ends the run (6ig87tC5GKjQ cells 77-78)', () => {
+    // The regression this rule was rewritten for: the run reached over the video at cell
+    // 76 and kept going across a section heading and its paragraph to rejoin cell 79,
+    // painting both teal. Flattening had made the heading indistinguishable from a
+    // caption, so the span had no way to stop.
+    const tree = run(herm(prose()), cell(figure()), headingCell(), paraCell(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a paragraph cell on its own still ends the run', () => {
+    const tree = run(herm(prose()), paraCell(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a heading cell on its own still ends the run', () => {
+    const tree = run(herm(prose()), headingCell(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a cell of region markers only is transparent', () => {
+    const tree = run(herm(prose()), cell({ type: 'comment', value: ' #region ' }), herm(prose()));
     expect(brackets(tree)).toEqual(['[', ']']);
   });
 
