@@ -56,6 +56,7 @@ interface RawCell {
 
 export interface RawNotebook {
   cells?: RawCell[];
+  metadata?: Record<string, unknown>;
 }
 
 /**

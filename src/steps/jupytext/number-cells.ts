@@ -75,6 +75,101 @@ export function cellMarker(num: number): string {
 }
 
 /**
+ * Typst marker for a code cell's number (code appendix). Distinct from
+ * {@link cellMarker}: the template shows a paragraph number in the margin but
+ * links a code number to its entry in the appendix.
+ */
+export function codeCellMarker(num: number): string {
+  return ['```{raw:typst}', `#jdh-code-cell(${num})`, '```', ''].join('\n');
+}
+
+/**
+ * Code cells that appear in the body of the PDF: numbered, not hidden, not a
+ * figure/table/media cell (those are replaced by their output).
+ */
+export function websiteCodeCells(
+  nb: RawNotebook,
+): { index: number; num: number; source: string }[] {
+  const cells = nb.cells ?? [];
+  const out: { index: number; num: number; source: string }[] = [];
+  for (const { index, num } of websiteCellNumbers(nb)) {
+    const cell = cells[index];
+    if (num === null || cell.cell_type !== 'code') continue;
+    const tags = ((cell.metadata?.tags as string[] | undefined) ?? []).map(String);
+    const source = sourceOf(cell);
+    const jdh = cell.metadata?.jdh as { hidden?: boolean } | undefined;
+    const isFigure = tags.some((t) => FIGURE_PREFIXES.some((p) => t.startsWith(p)));
+    const isHidden = source.length === 0 || tags.includes('hidden') || Boolean(jdh?.hidden);
+    if (isFigure || isHidden) continue;
+    out.push({ index, num, source });
+  }
+  return out;
+}
+
+/**
+ * Put a `#jdh-code-cell(N)` marker in front of each body code cell's fence in
+ * `article.md`. Fences inside a `<!-- #region -->` belong to markdown cells and
+ * are skipped (as in mark-markdown-code); cells are found by the start of their
+ * first source line, searching forward with a cursor of their own so markdown
+ * numbering is unaffected.
+ */
+export function markCodeCells(
+  md: string,
+  nb: RawNotebook,
+): { content: string; marked: number; missing: number[] } {
+  const lines = md.split('\n');
+  // Top-level plain fences (not directives), with the line after the opening.
+  const fences: number[] = [];
+  let depth = 0;
+  let inFence = false;
+  lines.forEach((line, i) => {
+    if (inFence) {
+      if (/^```\s*$/.test(line)) inFence = false;
+      return;
+    }
+    if (/^<!--\s*#region/.test(line)) depth++;
+    else if (/^<!--\s*#endregion/.test(line)) depth = Math.max(0, depth - 1);
+    else if (/^```/.test(line)) {
+      if (depth === 0 && /^```[A-Za-z]/.test(line)) fences.push(i);
+      inFence = true;
+    }
+  });
+  const inserts = new Map<number, number>();
+  const missing: number[] = [];
+  let cursor = 0;
+  for (const { index, num, source } of websiteCodeCells(nb)) {
+    const first = source
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean);
+    if (!first) continue;
+    const key = first.slice(0, 40);
+    const at = fences.findIndex(
+      (f) =>
+        f >= cursor &&
+        lines
+          .slice(f + 1)
+          .find((l) => l.trim())
+          ?.trim()
+          .startsWith(key),
+    );
+    if (at < 0) {
+      missing.push(index);
+      continue;
+    }
+    cursor = fences[at] + 1;
+    inserts.set(fences[at], num);
+  }
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    const num = inserts.get(i);
+    if (num !== undefined) out.push(codeCellMarker(num));
+    out.push(line);
+  });
+  return { content: out.join('\n'), marked: inserts.size, missing };
+}
+
+/**
  * Put a number marker in front of each shown markdown cell of `article.md`.
  * Cells are found by the start of their first line, searching forward
  * (Jupytext copies markdown cells verbatim); a cell with metadata gets the marker before its
@@ -144,7 +239,21 @@ export const numberCellsStep: PipelineStep = {
       return;
     }
     const nb = JSON.parse(fs.readFileSync(notebookPath, 'utf8')) as RawNotebook;
-    const { content, marked, missing } = markCellNumbers(fs.readFileSync(articlePath, 'utf8'), nb);
+    const { marked, missing, ...numbered } = markCellNumbers(
+      fs.readFileSync(articlePath, 'utf8'),
+      nb,
+    );
+    let content = numbered.content;
+    if (ctx.options.codeAppendix) {
+      const codeCells = markCodeCells(content, nb);
+      content = codeCells.content;
+      process.stdout.write(`Numbered ${codeCells.marked} code cell(s) for the code appendix.\n`);
+      if (codeCells.missing.length) {
+        process.stdout.write(
+          `Warning: ${codeCells.missing.length} code cell(s) not found in article.md (cells ${codeCells.missing.slice(0, 8).join(', ')}${codeCells.missing.length > 8 ? ', …' : ''}).\n`,
+        );
+      }
+    }
     if (!o.dryRun) fs.writeFileSync(articlePath, content, 'utf8');
     process.stdout.write(
       `${o.dryRun ? '[dry-run] Would number' : 'Numbered'} ${marked} cell(s) as on the JDH website.\n`,

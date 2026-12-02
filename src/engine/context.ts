@@ -55,6 +55,7 @@ export function parseConvertOptions(opts: {
   fingerprint?: string;
   generateImages?: boolean;
   tableMaxRows?: string;
+  codeAppendix?: boolean;
 }): ConvertOptions {
   const rorMinScore = opts.rorMinScore != null ? Number(opts.rorMinScore) : 0.8;
   if (!Number.isFinite(rorMinScore) || rorMinScore < 0 || rorMinScore > 1) {
@@ -79,5 +80,6 @@ export function parseConvertOptions(opts: {
     fingerprint: opts.fingerprint,
     generateImages: opts.generateImages !== false,
     tableMaxRows,
+    codeAppendix: Boolean(opts.codeAppendix),
   };
 }

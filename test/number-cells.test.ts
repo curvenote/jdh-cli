@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
   cellMarker,
+  codeCellMarker,
   markCellNumbers,
+  markCodeCells,
   websiteCellNumbers,
 } from '../src/steps/jupytext/number-cells.js';
 import type { RawNotebook } from '../src/steps/shared/notebook-cells.js';
@@ -113,5 +115,69 @@ describe('markCellNumbers', () => {
 
   test('cells it cannot find are reported', () => {
     expect(markCellNumbers('Something else.', { cells: [md('Not here.')] }).missing).toEqual([0]);
+  });
+});
+
+describe('markCodeCells (code appendix)', () => {
+  const nb: RawNotebook = {
+    cells: [
+      md('First paragraph.'), // 1
+      code('import pandas as pd\ndf = pd.read_csv("a.csv")'), // 2
+      md('Second paragraph.'), // 3
+      code('display(Image("a.png"))', ['figure-1-*']), // 4
+      code('print("hidden")', ['hidden']), // 5
+      code('x = 1'), // 6
+    ],
+  };
+  const article = [
+    'First paragraph.',
+    '',
+    '```python',
+    'import pandas as pd',
+    'df = pd.read_csv("a.csv")',
+    '```',
+    '',
+    'Second paragraph.',
+    '',
+    '```python tags=["figure-1-*"]',
+    'display(Image("a.png"))',
+    '```',
+    '',
+    '```python',
+    'x = 1',
+    '```',
+  ].join('\n');
+
+  test('a code marker is distinct from a paragraph marker', () => {
+    expect(codeCellMarker(2)).toBe('```{raw:typst}\n#jdh-code-cell(2)\n```\n');
+    expect(codeCellMarker(2)).not.toBe(cellMarker(2));
+  });
+
+  test('body code cells get their website number before the fence; figure and hidden cells get none', () => {
+    const { content, marked, missing } = markCodeCells(article, nb);
+    expect(marked).toBe(2);
+    expect(missing).toEqual([]);
+    expect(content).toInclude(codeCellMarker(2) + '\n```python\nimport pandas');
+    expect(content).toInclude(codeCellMarker(6) + '\n```python\nx = 1');
+    expect(content).not.toInclude('jdh-code-cell(4)');
+    expect(content).not.toInclude('jdh-code-cell(5)');
+  });
+
+  test('markdown numbering is unchanged by code cells', () => {
+    expect(markCellNumbers(article, nb).marked).toBe(2);
+    expect(markCellNumbers(article, nb).content).not.toInclude('jdh-code-cell');
+  });
+
+  test('a fence inside a markdown region is not mistaken for a code cell', () => {
+    const wrapped = ['<!-- #region -->', '```python', 'x = 1', '```', '<!-- #endregion -->'].join(
+      '\n',
+    );
+    const r = markCodeCells(wrapped, { cells: [code('x = 1')] });
+    expect(r.marked).toBe(0);
+    expect(r.missing).toEqual([0]);
+  });
+
+  test('a code cell it cannot find is reported', () => {
+    expect(markCodeCells('Text only.', { cells: [code('x = 1')] }).missing).toEqual([0]);
   });
 });

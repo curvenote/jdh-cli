@@ -51,6 +51,8 @@ export interface ConvertOptions {
   generateImages: boolean;
   /** Rows a table shows before it is shortened; 0 shows every row (default in the jdh-table plugin). */
   tableMaxRows?: number;
+  /** Add an "all code" appendix to the PDF: number code cells and emit every cell's source (default false). */
+  codeAppendix: boolean;
 }
 
 export interface RunContext {

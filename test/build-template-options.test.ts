@@ -7,6 +7,7 @@ describe('preprint watermark options (JDH-077)', () => {
       ['figure_placement', 'none'],
       ['preprint', false],
       ['csl', null],
+      ['code_appendix', null],
     ]);
   });
 
@@ -42,5 +43,17 @@ describe('citation style (JDH-078)', () => {
     expect(templateExportOptions('none', false, undefined, '/styles/apa.csl').get('csl')).toBe(
       '/styles/apa.csl',
     );
+  });
+});
+
+describe('code appendix', () => {
+  test('--code-appendix passes code_appendix: true to the template', () => {
+    expect(
+      templateExportOptions('none', false, undefined, undefined, true).get('code_appendix'),
+    ).toBe(true);
+  });
+
+  test('without it the option is removed, so an earlier build is undone', () => {
+    expect(templateExportOptions('none', false).get('code_appendix')).toBeNull();
   });
 });

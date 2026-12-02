@@ -65,6 +65,7 @@ export function templateExportOptions(
   preprint: boolean,
   preprintText?: string,
   cslAbs?: string,
+  codeAppendix = false,
 ): Map<string, string | boolean | null> {
   if (!['none', 'auto'].includes(placement)) {
     throw new CliError(`--figure-placement must be "none" or "auto" (got "${placement}")`);
@@ -76,6 +77,8 @@ export function templateExportOptions(
     ['preprint', preprint],
     // null removes the option, so dropping --csl goes back to the built-in APA.
     ['csl', cslAbs ?? null],
+    // null removes the option, so a build without --code-appendix leaves the PDF as it was.
+    ['code_appendix', codeAppendix ? true : null],
   ]);
   if (preprint && preprintText) options.set('preprint_text', preprintText);
   return options;
@@ -101,6 +104,10 @@ export function addBuildCommand(program: Command): void {
     .option(
       '--csl <path>',
       "A CSL style file for citations and references, instead of Typst's built-in APA 7th (JDH-078)",
+    )
+    .option(
+      '--code-appendix',
+      'Print the "all code" appendix at the end of the PDF (the article must be converted with --code-appendix too)',
     )
     .addHelpText(
       'after',
@@ -163,7 +170,13 @@ Examples:
         cslAbs = path.resolve(String(opts.csl));
         if (!fileExists(cslAbs)) throw new CliError(`CSL file not found: ${cslAbs}`);
       }
-      const templateOptions = templateExportOptions(placement, preprint, opts.preprintText, cslAbs);
+      const templateOptions = templateExportOptions(
+        placement,
+        preprint,
+        opts.preprintText,
+        cslAbs,
+        opts.codeAppendix === true,
+      );
       for (const config of [META_JDH_FILE, path.basename(mystYml)]) {
         pointExportsAtTemplate(path.join(workdirAbs, config), templateAbs);
         pointExportsAtSidebarImages(path.join(workdirAbs, config), templateOptions);
