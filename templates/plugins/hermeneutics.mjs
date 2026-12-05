@@ -88,11 +88,20 @@ function joinable(node) {
  * The tag is not applied consistently in the sources: 6ig87tC5GKjQ has five figures
  * sitting untagged between tagged cells, which split one run into several and left the
  * figures outside the band. JDH want a figure to take the layer it sits in, so the run
- * reaches over it and the band stays continuous.
+ * reaches over it and the band stays continuous. The PDF also has no equivalent of the
+ * website's `data` layer, so a figure's output has to take teal or white either way.
+ *
+ * A dialogue is not media (JDH-109). On journalofdigitalhistory.org a dialogue cell
+ * carries its own layer class — the Termime/Aura dialogue in 6ig87tC5GKjQ is
+ * `ArticleCell narrative`, white, while the dialogue before it is `ArticleCell
+ * hermeneutics`, teal. A dialogue is a primary source in its own right, not an
+ * illustration the surrounding prose refers to, so it must not be swallowed by a
+ * neighbouring run.
  */
 const MEDIA = new Set(['image', 'figure', 'container', 'table']);
 
 function media(node) {
+  if (node?.type === 'container' && node.kind === 'dialogue') return false;
   return MEDIA.has(node?.type);
 }
 

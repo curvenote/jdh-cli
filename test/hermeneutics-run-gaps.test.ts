@@ -33,6 +33,11 @@ const figure = (url = 'media/cartoon.png', cap = 'Figure 3 A cartoon'): Node => 
     },
   ],
 });
+const dialogue = (value = 'Termime: I came here in 1998. Aura: And then?'): Node => ({
+  type: 'container',
+  kind: 'dialogue',
+  children: [{ type: 'paragraph', children: [{ type: 'text', value }] }],
+});
 const paraCell = (value = 'In her 20-minute monologue, Termime spoke about her past.'): Node =>
   cell({ type: 'paragraph', children: [{ type: 'text', value }] });
 const headingCell = (value = 'Narrating Termime\u2019s Monologue'): Node =>
@@ -160,6 +165,30 @@ describe('a hermeneutics run reaches over media (JDH-092)', () => {
   test('a trailing figure does not leave the run open', () => {
     const tree = run(herm(prose()), image());
     expect(brackets(tree)).toEqual(['[', ']']);
+  });
+});
+
+/**
+ * JDH-109. A dialogue arrives as a `container`, the same node type a figure arrives as, so
+ * the media rule used to reach over it. But a dialogue carries its own layer on the
+ * website — the Termime/Aura dialogue in 6ig87tC5GKjQ is `ArticleCell narrative`, white,
+ * while the dialogue before it is `ArticleCell hermeneutics`, teal — and it is a primary
+ * source, not an illustration, so a run must stop at it.
+ */
+describe('a hermeneutics run does not reach over a dialogue (JDH-109)', () => {
+  test('a dialogue cell between two cells splits the run', () => {
+    const tree = run(herm(prose()), cell(dialogue()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a bare dialogue container between two cells splits the run', () => {
+    const tree = run(herm(prose()), dialogue(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a figure still bridges, a dialogue beside it does not', () => {
+    const tree = run(herm(prose()), cell(figure()), cell(dialogue()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
   });
 });
 
