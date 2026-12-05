@@ -27,11 +27,29 @@ export interface AppendixEntry {
   label: string | null;
 }
 
+/**
+ * MyST's own label normalisation (`normalizeIdentifier` in mystmd): collapse
+ * whitespace, drop quotes, trim, lowercase. The Typst export writes this
+ * identifier as the label (`<aud:nova-gorica>`), but the appendix data goes out
+ * through a `{raw:typst}` fence that MyST passes through untouched, so we must
+ * normalise it ourselves. JDH-110: without this, a tag with a capital
+ * (`sound-Nova-Gorica-*`) yields `aud:Nova-Gorica` here while the document holds
+ * `aud:nova-gorica`; Typst's `query()` is case-sensitive, so `jdh-has-target`
+ * finds nothing and the template silently drops the appendix's "Back" link.
+ */
+function normalizeIdentifier(label: string): string {
+  return label
+    .replace(/[\t\n\r ]+/g, ' ')
+    .replace(/['‘’"“”]+/g, '')
+    .trim()
+    .toLowerCase();
+}
+
 function labelFor(kind: CellKind, tag: string): string {
-  if (kind === 'table') return tableLabelFromTag(tag);
-  if (kind === 'video') return videoLabelFromTag(tag);
-  if (kind === 'sound') return audioLabelFromTag(tag);
-  return figureLabelFromTag(tag);
+  if (kind === 'table') return normalizeIdentifier(tableLabelFromTag(tag));
+  if (kind === 'video') return normalizeIdentifier(videoLabelFromTag(tag));
+  if (kind === 'sound') return normalizeIdentifier(audioLabelFromTag(tag));
+  return normalizeIdentifier(figureLabelFromTag(tag));
 }
 
 function languageOf(nb: RawNotebook): string {

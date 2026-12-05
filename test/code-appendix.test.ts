@@ -48,6 +48,36 @@ describe('codeAppendixEntries', () => {
     ]);
   });
 
+  test('labels are lowercased, as MyST lowercases the identifier it emits (JDH-110)', () => {
+    const caps: RawNotebook = {
+      metadata: { language_info: { name: 'python' } },
+      cells: [
+        code('plt.plot(pca)', ['figure-plotPCA-*']),
+        code('Audio(f)', ['sound-Nova-Gorica-*']),
+        code('df.head()', ['table-Six-Degrees-*']),
+      ],
+    };
+    expect(codeAppendixEntries(caps).map((e) => e.label)).toEqual([
+      'fig:plotpca',
+      'aud:nova-gorica',
+      'table:six-degrees',
+    ]);
+  });
+
+  test('a lowercase tag is left alone', () => {
+    const lower: RawNotebook = {
+      metadata: { language_info: { name: 'python' } },
+      cells: [
+        code('plt.plot(pca)', ['figure-plot-pca-*']),
+        code('Audio(f)', ['sound-nova-gorica-*']),
+      ],
+    };
+    expect(codeAppendixEntries(lower).map((e) => e.label)).toEqual([
+      'fig:plot-pca',
+      'aud:nova-gorica',
+    ]);
+  });
+
   test('the language comes from the kernel, python by default', () => {
     const r = { cells: [code('x <- 1')], metadata: { kernelspec: { language: 'R' } } };
     expect(codeAppendixEntries(r)[0].language).toBe('R');
