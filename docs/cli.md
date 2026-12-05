@@ -39,6 +39,8 @@ jdh-cli article.md --dry-run             # log actions without writing
 | `--fingerprint <path\|url>`        | repo image, else generated | Fingerprint for the PDF sidebar (see below)                                                                     |
 | `--no-generate-images`             | images generated           | Skip generating the QR code and fingerprint; missing ones become placeholders                                   |
 | `--table-max-rows <n>`             | `4` (plugin default)       | Rows every table shows before "K rows more"; `0` shows all. A table's own `:max-rows:` wins                     |
+| `--code-appendix`                  | off                        | Write the data for the "all code" appendix; `jdh-cli build` needs the same flag (see below)                     |
+| `--no-bridge-media`                | bridging on                | Break a hermeneutics run at an untagged figure, table or sound cell instead of reaching over it (see below)     |
 | `--list-steps`                     | off                        | List pipeline steps and exit                                                                                    |
 
 ### DOI and URL
@@ -81,6 +83,17 @@ The PDF sidebar shows the article's QR code and fingerprint (`qr_code` and `fing
 ```bash
 jdh-cli article.md --qr-code ./qr.png --fingerprint https://example.org/fingerprint.png
 ```
+
+### Hermeneutics media bridging
+
+An untagged figure, table or sound cell sitting between two tagged cells would cut a
+hermeneutics run in two. By default jdh-cli reaches over it, so the teal band stays
+continuous (JDH-092). The PDF has no equivalent of the website's `data` layer, so a
+figure's output has to take teal or white; taking the layer it sits in is the least wrong.
+This is a deliberate deviation — the website itself does not bridge.
+
+`--no-bridge-media` turns bridging off, so each media cell splits the run again, closer to
+the website. A dialogue is never bridged over in either mode (JDH-109).
 
 ## Init (`jdh-cli init`)
 
@@ -159,6 +172,23 @@ Citations and references use Typst's built-in APA 7th. `--csl <path>` replaces i
 [CSL](https://citationstyles.org) style file, which drives both the inline citations and
 the reference list (JDH-078). MyST copies the file into the build and rewrites the path,
 so any readable path works. Dropping the flag goes back to the built-in style.
+
+### Code appendix
+
+`--code-appendix` adds an **Appendix: Code** section after the References: every code cell
+at full length, nothing truncated, figure and table cells included (their output, not their
+code, still stands in the body). Each entry carries its cell number in the margin and a
+"Back" link to the block it came from, and the body blocks link forward to the appendix.
+
+**Both commands need the flag**, and it is off by default. Convert writes the margin
+markers and the appendix data into `article.md`; build sets `code_appendix: true` in
+`meta-jdh.yml` so the template prints it. On convert alone the data is written but nothing
+prints it; on build alone there is nothing to print.
+
+```bash
+jdh-cli article.md --code-appendix
+jdh-cli build --code-appendix
+```
 
 ## Article repo integration
 
