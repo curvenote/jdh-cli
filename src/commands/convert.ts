@@ -48,6 +48,10 @@ export function addConvertCommand(program: Command): void {
       '--code-appendix',
       'Add an "all code" appendix to the PDF: every code cell at full length, linked to the text (build it with the same flag)',
     )
+    .option(
+      '--no-bridge-media',
+      'Stop a hermeneutics run reaching over an untagged figure, table or sound cell between two tagged cells (JDH-092); on by default',
+    )
     .option('--list-steps', 'Print planned steps for this input and exit')
     .addHelpText(
       'after',
@@ -82,6 +86,7 @@ Examples:
         generateImages: opts.generateImages,
         tableMaxRows: opts.tableMaxRows,
         codeAppendix: opts.codeAppendix,
+        bridgeMedia: opts.bridgeMedia,
       });
 
       const rulesetId = inferRulesetId(inputAbs);

@@ -53,6 +53,12 @@ export interface ConvertOptions {
   tableMaxRows?: number;
   /** Add an "all code" appendix to the PDF: number code cells and emit every cell's source (default false). */
   codeAppendix: boolean;
+  /**
+   * Let a hermeneutics run reach over an untagged media cell between two tagged cells,
+   * so the band stays continuous (JDH-092; default true). With it off each media cell
+   * splits the run again. A dialogue never bridges either way (JDH-109).
+   */
+  bridgeMedia: boolean;
 }
 
 export interface RunContext {

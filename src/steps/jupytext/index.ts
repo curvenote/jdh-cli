@@ -2,6 +2,7 @@
  * Steps that only apply to Jupytext-exported markdown (region tags, notebook metadata).
  */
 import type { PipelineStep } from '../../engine/types.js';
+import { bridgeMediaStep } from './bridge-media.js';
 import { codeAppendixStep } from './code-appendix.js';
 import { dropHiddenCellsStep } from './drop-hidden-cells.js';
 import { improveDialogueRegionsStep } from './improve-dialogue-regions.js';
@@ -24,6 +25,7 @@ export { improveDialogueRegionsStep } from './improve-dialogue-regions.js';
 export { dropHiddenCellsStep } from './drop-hidden-cells.js';
 export { improveJupytextAnchorsStep } from './improve-jupytext-anchors.js';
 export { codeAppendixStep } from './code-appendix.js';
+export { bridgeMediaStep, NO_BRIDGE_MEDIA_MARKER } from './bridge-media.js';
 export { numberCellsStep } from './number-cells.js';
 export { improveUntaggedImageOutputsStep } from './improve-untagged-image-outputs.js';
 export {
@@ -43,6 +45,7 @@ export const jupytextTransformSteps: PipelineStep[] = [
   improveJupytextTablesStep,
   improveDialogueRegionsStep,
   improveHermeneuticsBlocksStep,
+  bridgeMediaStep,
   improveUntaggedImageOutputsStep,
   codeAppendixStep,
 ];
