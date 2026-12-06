@@ -33,6 +33,11 @@ const figure = (url = 'media/cartoon.png', cap = 'Figure 3 A cartoon'): Node => 
     },
   ],
 });
+const dialogue = (value = 'Termime: I came here in 1998. Aura: And then?'): Node => ({
+  type: 'container',
+  kind: 'dialogue',
+  children: [{ type: 'paragraph', children: [{ type: 'text', value }] }],
+});
 const paraCell = (value = 'In her 20-minute monologue, Termime spoke about her past.'): Node =>
   cell({ type: 'paragraph', children: [{ type: 'text', value }] });
 const headingCell = (value = 'Narrating Termime\u2019s Monologue'): Node =>
@@ -42,6 +47,20 @@ function run(...children: Node[]): Node {
   const tree: Node = { type: 'root', children };
   plugin.transforms[0].plugin({}, {})(tree);
   return tree;
+}
+
+/** The `--no-bridge-media` marker, as `bridge-media.ts` writes it into `article.md`. */
+const noBridge = (): Node => ({ type: 'raw', typst: '#jdh-no-bridge-media' });
+
+/** Every raw node still in the tree, by its typst payload. */
+function raws(tree: Node): string[] {
+  const out: string[] = [];
+  const walk = (n: Node) => {
+    if (n.type === 'raw') out.push(n.typst ?? n.value ?? '');
+    (n.children ?? []).forEach(walk);
+  };
+  walk(tree);
+  return out;
 }
 
 /** The opening/closing wrappers each hermeneutics block ended up with. */
@@ -164,6 +183,30 @@ describe('a hermeneutics run reaches over media (JDH-092)', () => {
 });
 
 /**
+ * JDH-109. A dialogue arrives as a `container`, the same node type a figure arrives as, so
+ * the media rule used to reach over it. But a dialogue carries its own layer on the
+ * website — the Termime/Aura dialogue in 6ig87tC5GKjQ is `ArticleCell narrative`, white,
+ * while the dialogue before it is `ArticleCell hermeneutics`, teal — and it is a primary
+ * source, not an illustration, so a run must stop at it.
+ */
+describe('a hermeneutics run does not reach over a dialogue (JDH-109)', () => {
+  test('a dialogue cell between two cells splits the run', () => {
+    const tree = run(herm(prose()), cell(dialogue()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a bare dialogue container between two cells splits the run', () => {
+    const tree = run(herm(prose()), dialogue(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('a figure still bridges, a dialogue beside it does not', () => {
+    const tree = run(herm(prose()), cell(figure()), cell(dialogue()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+});
+
+/**
  * JDH-100 meets JDH-061. A markdown-cell fence inside hermeneutics used to end the run,
  * because the run skipped any cell holding a `code` node (JDH-074, so the HERMENEUTICS
  * CODE markers had clean edges). JDH-099 turned those markers off, and markdown code never
@@ -196,5 +239,63 @@ describe('markdown code does not break the band (JDH-100)', () => {
     // Mixed content still carries prose-like markdown code, so it keeps its teal wrapper.
     const tree = run(herm(prose()), herm(mdCode(), code()), herm(prose()));
     expect(brackets(tree)).toEqual(['[', ']', '[', ']', '[', ']']);
+  });
+});
+
+/**
+ * JDH-092 made switchable. Bridging is on by default, so a build with no new flags is
+ * unchanged; `--no-bridge-media` writes a `{raw:typst}` marker into `article.md`, which is
+ * how a CLI value reaches a plugin here — myst calls the attacher as
+ * `plugin(undefined, {select, selectAll})` and the vfile carries only `.path`.
+ */
+describe('media bridging is switchable (JDH-092)', () => {
+  test('on by default: a figure cell between two cells bridges', () => {
+    // Same shape as 'a figure cell between two cells no longer splits the run' above,
+    // restated here as the baseline the marker is measured against.
+    expect(brackets(run(herm(prose()), cell(figure()), herm(prose())))).toEqual(['[', ']']);
+  });
+
+  test('with the marker: the same figure cell splits the run again', () => {
+    const tree = run(noBridge(), herm(prose()), cell(figure()), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('with the marker: a bare image between two cells splits the run', () => {
+    const tree = run(noBridge(), herm(prose()), image(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('the marker is found wherever it sits, including inside a cell', () => {
+    // The sequence walk stops at every `block`, and the marker written into article.md
+    // lands inside one, so it is taken out by a recursive pass of its own.
+    const tree = run(herm(prose()), cell(figure()), herm(prose()), cell(noBridge()));
+    expect(brackets(tree)).toEqual(['[', ']', '[', ']']);
+  });
+
+  test('the marker does not survive into the output tree', () => {
+    const tree = run(noBridge(), herm(prose()), cell(figure()), herm(prose()));
+    // jdh-typst-template has no #jdh-no-bridge-media function, so nothing may reach Typst.
+    expect(raws(tree).some((r) => r.includes('jdh-no-bridge-media'))).toBe(false);
+  });
+
+  test('whitespace and ordinary raw markers still never end a run with the marker present', () => {
+    const tree = run(noBridge(), herm(prose()), ws(), herm(prose()));
+    expect(brackets(tree)).toEqual(['[', ']']);
+  });
+
+  test('a dialogue splits the run in either mode (JDH-109)', () => {
+    // The point of having both switches: re-enabling bridging must not resurrect JDH-109.
+    expect(brackets(run(herm(prose()), cell(dialogue()), herm(prose())))).toEqual([
+      '[',
+      ']',
+      '[',
+      ']',
+    ]);
+    expect(brackets(run(noBridge(), herm(prose()), cell(dialogue()), herm(prose())))).toEqual([
+      '[',
+      ']',
+      '[',
+      ']',
+    ]);
   });
 });

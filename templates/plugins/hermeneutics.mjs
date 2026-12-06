@@ -88,12 +88,58 @@ function joinable(node) {
  * The tag is not applied consistently in the sources: 6ig87tC5GKjQ has five figures
  * sitting untagged between tagged cells, which split one run into several and left the
  * figures outside the band. JDH want a figure to take the layer it sits in, so the run
- * reaches over it and the band stays continuous.
+ * reaches over it and the band stays continuous. The PDF also has no equivalent of the
+ * website's `data` layer, so a figure's output has to take teal or white either way.
+ *
+ * A dialogue is not media (JDH-109). On journalofdigitalhistory.org a dialogue cell
+ * carries its own layer class — the Termime/Aura dialogue in 6ig87tC5GKjQ is
+ * `ArticleCell narrative`, white, while the dialogue before it is `ArticleCell
+ * hermeneutics`, teal. A dialogue is a primary source in its own right, not an
+ * illustration the surrounding prose refers to, so it must not be swallowed by a
+ * neighbouring run.
  */
 const MEDIA = new Set(['image', 'figure', 'container', 'table']);
 
-function media(node) {
+function media(node, bridgeMedia) {
+  // JDH-109 stands whichever way the switch is set: a dialogue is never bridged over.
+  if (node?.type === 'container' && node.kind === 'dialogue') return false;
+  if (!bridgeMedia) return false;
   return MEDIA.has(node?.type);
+}
+
+/**
+ * Document marker that turns media bridging off (`--no-bridge-media`, JDH-092).
+ *
+ * A MyST plugin cannot read the CLI's options — myst calls the attacher as
+ * `plugin(undefined, {select, selectAll})` and the vfile carries only `.path` — so the
+ * switch travels through the document itself, the way `#jdh-code-cell(N)` does. Bridging
+ * is on by default, so `bridge-media.ts` writes the marker only when it is turned off and
+ * a build with no new flags is byte-identical to before.
+ */
+const NO_BRIDGE_MEDIA = /^\s*#jdh-no-bridge-media\b/;
+
+/**
+ * Take the marker out of the tree, returning whether it was there.
+ *
+ * The scan is a full recursive pass of its own, run before any hermeneutics block is
+ * bracketed: the sequence `walk` below stops at every `block`, and a marker written into
+ * `article.md` lands inside one, so folding the two together would miss it.
+ *
+ * The node must go: `jdh-typst-template` has no `#jdh-no-bridge-media` function, so
+ * anything left behind would reach Typst and fail the build.
+ */
+function takeNoBridgeMarker(node) {
+  let found = false;
+  if (!node || typeof node !== 'object' || !Array.isArray(node.children)) return false;
+  node.children = node.children.filter((child) => {
+    if (child?.type === 'raw' && NO_BRIDGE_MEDIA.test(child.typst ?? child.value ?? '')) {
+      found = true;
+      return false;
+    }
+    if (takeNoBridgeMarker(child)) found = true;
+    return true;
+  });
+  return found;
 }
 
 /**
@@ -145,16 +191,16 @@ function spanTo(sequence, i, step) {
  * The span is always read in document order, so the block on each side of it agrees and
  * the Typst brackets stay balanced.
  */
-function bridges(node) {
+function bridges(node, bridgeMedia) {
   if (ignorable(node)) return true;
-  if (node?.type !== 'block') return media(node);
+  if (node?.type !== 'block') return media(node, bridgeMedia);
   const content = (node.children ?? []).filter((n) => !ignorable(n));
   // A cell of region markers only is transparent; otherwise every part must be media.
-  return content.every(media);
+  return content.every((n) => media(n, bridgeMedia));
 }
 
-function spanBridges(span) {
-  return span.every(bridges);
+function spanBridges(span, bridgeMedia) {
+  return span.every((n) => bridges(n, bridgeMedia));
 }
 
 const wrapHermeneuticsForTypst = {
@@ -165,6 +211,8 @@ const wrapHermeneuticsForTypst = {
     // the first opens `#hermeneutics-block[`, the last closes it, and the cell-number
     // markers between them land inside, so each cell keeps its number. A cell holding
     // code keeps a block of its own (JDH-074).
+    // Read and drop the switch first, so no block is bracketed before it is known.
+    const bridgeMedia = !takeNoBridgeMarker(tree);
     const sequence = [];
     const walk = (node) => {
       if (node.type === 'raw' && /^\s*#jdh-cell\(/.test(node.typst ?? node.value ?? '')) return;
@@ -189,8 +237,10 @@ const wrapHermeneuticsForTypst = {
       if (codeOnly(node)) return;
       const before = spanTo(sequence, i, -1);
       const after = spanTo(sequence, i, 1);
-      const joinedBefore = joinable(node) && joinable(before.block) && spanBridges(before.span);
-      const joinedAfter = joinable(node) && joinable(after.block) && spanBridges(after.span);
+      const joinedBefore =
+        joinable(node) && joinable(before.block) && spanBridges(before.span, bridgeMedia);
+      const joinedAfter =
+        joinable(node) && joinable(after.block) && spanBridges(after.span, bridgeMedia);
       node.children = [
         ...(joinedBefore ? [] : [{ type: 'raw', typst: '#hermeneutics-block[\n' }]),
         ...(node.children ?? []),
